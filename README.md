@@ -187,4 +187,4 @@ Stop the no-Docker stand-in with `Ctrl+C`. Leaving Docker Desktop running is har
 ## 10. Status
 
 See **[docs/PHASE2_REVIEW.md](docs/PHASE2_REVIEW.md)** for what is complete, partial and not done, and exactly what
-has been verified by tests, by real-Redis/Docker runs, and what has not.
+has been verified by tests, by real-Redis/Docker runs, and what has not been verified.
