@@ -15,12 +15,18 @@ services:
   # The protected demo API. Deliberately NOT published on the host: clients must go through the gateway.
   backend:
     build: .
-    command: ["uvicorn", "app.backend.main:app", "--host", "0.0.0.0", "--port", "9000"]
+    command: ["uvicorn", "app.backend.main:app", "--host", "0.0.0.0", "--port", "9000", "--no-access-log"]
     restart: on-failure
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      redis:
+        condition: service_healthy
 
   gateway:
     build: .
-    command: ["uvicorn", "app.gateway.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "app.gateway.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]
     restart: on-failure
     environment:
       REDIS_HOST: redis
@@ -41,7 +47,7 @@ services:
       POLICY_MAX_AGE_S: ${POLICY_MAX_AGE_S:-120}
       POLICY_DWELL_BLOCKED_S: ${POLICY_DWELL_BLOCKED_S:-60}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
       interval: 10s

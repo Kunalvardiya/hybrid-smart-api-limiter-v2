@@ -14,11 +14,18 @@
   body { margin:0; font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
   header { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:12px 16px;
            background:var(--card); border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0; flex:1 1 auto; }
+  header h1 { font-size:clamp(17px,3vw,24px); margin:0; flex:1 1 auto; }
   main { padding:16px; max-width:1200px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
   #app { display:grid; gap:16px; min-width:0; }
   section { min-width:0; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; }
   h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 8px; }
+  .operator-nav a { color:var(--accent); padding:.35rem .65rem; border:1px solid var(--line);
+                    border-radius:.5rem; text-decoration:none; }
+  .operator-nav a:hover { text-decoration:underline; }
+  #app section { box-shadow:0 6px 20px #07101c10; }
+  #app h2 { color:var(--fg); }
+  .operator-nav { display:flex; flex-wrap:wrap; gap:.5rem 1rem; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
   .card { border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
   .card b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
@@ -34,10 +41,19 @@
   .banner { padding:8px 12px; border-radius:6px; border:1px solid var(--bad); color:var(--bad); display:none; }
   .empty { color:var(--muted); padding:8px 0; }
   #chart { display:flex; align-items:flex-end; gap:1px; height:70px; }
-  #chart div { flex:1 1 0; min-width:2px; display:flex; flex-direction:column-reverse; }
+  #chart div { flex:1 1 0; min-width:0; display:flex; flex-direction:column-reverse; }
   #chart i { display:block; } .seg-ok { background:var(--ok); } .seg-r { background:var(--bad); }
   form { display:flex; gap:8px; flex-wrap:wrap; }
-  input { padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); min-width:260px; }
+  input { padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); min-width:0; max-width:100%; }
+  button, input, select { min-height:44px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .scroll:focus-visible { outline-offset:0; }
+  @media (max-width:480px) {
+    main { padding:10px; }
+    section { padding:10px; }
+    .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+    .card b { font-size:16px; overflow-wrap:anywhere; }
+  }
   button { padding:6px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
 </style>
 </head>
@@ -50,23 +66,29 @@
   <button id="signout" type="button" style="display:none">Forget token</button>
 </header>
 <main>
+<nav class="operator-nav" aria-label="Operator navigation">
+  <a href="#overview">Overview</a><a href="#traffic">Live traffic</a><a href="#client-panel">Clients</a>
+  <a href="#audit-panel" id="blocked-link">Blocked clients</a><a href="#event-panel">Security events</a>
+  <a href="#overview">Gateway health</a><a href="#configuration">System configuration</a>
+  <a href="#audit-panel">Audit logs</a>
+</nav>
   <div id="banner" class="banner" role="alert"></div>
 
   <section id="login" style="display:none">
     <h2>Admin token required</h2>
     <p id="loginmsg" class="muted"></p>
-    <form id="loginform"><input id="token" type="password" placeholder="ADMIN_TOKEN" autocomplete="off" required>
+    <form id="loginform"><input id="token" aria-label="Admin token" type="password" placeholder="ADMIN_TOKEN" autocomplete="off" required>
       <button type="submit">Open dashboard</button></form>
     <p class="note">The token is kept in this tab only (sessionStorage) and is sent in an <code>X-Admin-Token</code> header.</p>
   </section>
 
   <div id="app" style="display:none">
-  <section>
+  <section id="overview">
     <h2>Health</h2>
     <div class="cards" id="health"></div>
   </section>
 
-  <section>
+  <section id="traffic">
     <h2>Requests &mdash; last <span class="winlabel">60</span> s <span class="muted">(derived from the telemetry stream)</span></h2>
     <div class="cards" id="requests"></div>
     <div id="chartwrap" style="margin-top:10px">
@@ -77,17 +99,37 @@
     <div id="reqnote" class="note"></div>
   </section>
 
-  <section>
+  <section id="client-panel">
     <h2>Clients <span class="muted">(latest score per client; sorted by state, then score)</span></h2>
-    <div class="scroll"><table id="clients"></table></div>
+    <form id="client-filter">
+      <label for="client-id">Client identity</label>
+      <input id="client-id" type="search" maxlength="64" placeholder="key:… or ip:…">
+      <button type="submit">Filter</button>
+    </form>
+    <div class="cards" id="distribution" aria-label="Displayed client score distribution"></div>
+    <div class="scroll" tabindex="0" aria-label="Client scores"><table id="clients"></table></div>
     <div id="clientsempty" class="empty" style="display:none">No client has been scored yet. Scores appear after the worker has seen about 10 seconds of traffic from a client.</div>
     <div id="clientsnote" class="note"></div>
   </section>
 
-  <section>
+  <section id="event-panel">
     <h2>Policy updates <span class="muted">(state changes, newest first)</span></h2>
-    <div class="scroll"><table id="events"></table></div>
+    <div class="scroll" tabindex="0" aria-label="Policy transitions"><table id="events"></table></div>
     <div id="eventsempty" class="empty" style="display:none">No state changes yet.</div>
+  </section>
+  <section id="audit-panel">
+    <h2>Proof and audit logs</h2>
+    <form id="audit-form">
+      <label>Policy <select id="audit-state"><option value="">All</option><option>NORMAL</option><option>MONITORED</option><option>THROTTLED</option><option>BLOCKED</option></select></label>
+      <button>Refresh evidence</button><button type="button" id="audit-export" disabled>Export JSON</button>
+    </form>
+    <p id="audit-summary" role="status"></p>
+    <div class="scroll" tabindex="0"><table id="audit-table"></table></div>
+  </section>
+  <section id="configuration">
+    <h2>System configuration and policy</h2>
+    <p>Policy is calculated by the worker. This dashboard has read-only access.</p>
+    <pre id="config-values"></pre>
   </section>
   </div>
   <p class="note">Request figures cover only the window shown and are read from the capped telemetry stream; they are not lifetime totals.
@@ -110,7 +152,7 @@ function banner(msg) { const b = $("banner"); b.textContent = msg || ""; b.style
 function showLogin(msg) { $("login").style.display = "block"; $("app").style.display = "none";
   $("loginmsg").textContent = msg || ""; $("signout").style.display = "none"; $("updated").textContent = "not signed in";
   clearInterval(timer); timer = null; }
-function showApp() { $("login").style.display = "none"; $("app").style.display = "block"; $("signout").style.display = "inline-block"; }
+function showApp() { $("login").style.display = "none"; $("app").style.display = "grid"; $("signout").style.display = "inline-block"; }
 
 class AuthError extends Error {}
 async function api(path) {
@@ -125,6 +167,9 @@ async function api(path) {
     throw new Error("backend error 503: " + detail);
   }
   if (!r.ok) throw new Error("backend error " + r.status);
+  if (!r.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("Expected the operator API. Open the dashboard through port 8083 or the configured operator listener.");
+  }
   return r.json();
 }
 
@@ -141,7 +186,11 @@ function renderHealth(h) {
     card(int(s.pending), "unacknowledged events") +
     card(int(t.lost), "telemetry events lost since gateway start", t.lost ? "warn" : "ok") +
     card(p.age_s == null ? "—" : p.age_s + " s", "policy cache age", p.refresh_errors ? "warn" : "") +
-    card(int(w.late_events) , "late events dropped by worker");
+    card(int(w.late_events), "late events dropped by worker") +
+    Object.entries(h.gateways).map(([id, health]) =>
+      card(health.status === "ok" ? "OK" : "No heartbeat", id, health.status === "ok" ? "ok" : "warn") +
+      card(esc(health.backend), "backend via " + id, health.backend === "ok" ? "ok" : "warn")
+    ).join("");
   if (w.status === "unknown") $("health").insertAdjacentHTML("beforeend", `<div class="note" style="grid-column:1/-1">${esc(w.detail)}</div>`);
 }
 
@@ -150,11 +199,14 @@ function renderRequests(w, enforced) {
   const o = w.outcomes, fr = w.upstream.failure_rate;
   $("requests").innerHTML =
     card(int(w.total), "total requests") +
-    card(int(o.allowed + o.bypassed), "allowed (forwarded)", "ok") +
+    card(Object.entries(w.status_counts || {}).reduce((n, [status, count]) => /^2\d\d$/.test(status) ? n + count : n, 0), "successful HTTP responses") +
+    card(int(o.allowed), "allowed by limiter", "ok") +
+    card(int(w.tokens_consumed), "tokens debited in recorded responses") +
+    card(int(w.throttled_rejections), "bucket rejections under THROTTLED") +
     card(int(o.limited), "rejected by token bucket (429)", o.limited ? "warn" : "") +
     card(int(o.blocked), "rejected: client BLOCKED", o.blocked ? "bad" : "") +
     card(fr == null ? "—" : (fr * 100).toFixed(1) + " %", "upstream 4xx rate (" + int(w.upstream.failures_4xx) + " of " + int(w.upstream.served) + ")") +
-    card(w.avg_rps, "avg requests / s") +
+    card(w.window_rps, "requests / s over this window") +
     card(int(w.peak_per_second), "busiest second") +
     card(int(w.active_clients), "active clients") +
     card(int(enforced.MONITORED), "clients MONITORED", "MONITORED") +
@@ -166,6 +218,10 @@ function renderRequests(w, enforced) {
   if (o.bad_gateway) extra.push(int(o.bad_gateway) + " got 502 (protected API unreachable)");
   if (w.gap_events) extra.push(w.gap_events + " telemetry gap report(s): " + int(w.events_lost_reported) + " events were lost, totals are lower bounds");
   if (w.truncated) extra.push("window truncated to the newest " + int(w.cap) + " events: totals are lower bounds");
+  for (const [id, counts] of Object.entries(w.by_gateway)) {
+    extra.push(id + ": " + int(counts.allowed || 0) + " allowed, " +
+      int(counts.limited || 0) + " limited, " + int(counts.blocked || 0) + " blocked");
+  }
   $("reqnote").textContent = extra.join(" · ");
   const chart = $("chart"); chart.innerHTML = "";
   if (!w.series.length) { $("chartwrap").style.display = "none";
@@ -175,7 +231,7 @@ function renderRequests(w, enforced) {
   for (const s of w.series) {
     const col = document.createElement("div");
     col.title = `window ${s.win}: ${s.total} requests, ${s.restricted} throttled/blocked, ${s.failures} upstream 4xx`;
-    const served = s.total - s.restricted;
+    const served = s.served;
     col.innerHTML = `<i class="seg-ok" style="height:${(served / max * 70).toFixed(1)}px"></i><i class="seg-r" style="height:${(s.restricted / max * 70).toFixed(1)}px"></i>`;
     chart.appendChild(col);
   }
@@ -183,17 +239,24 @@ function renderRequests(w, enforced) {
 
 function renderClients(d) {
   const t = $("clients");
+  const scores = d.clients.filter(client => client.score != null && client.status !== "incomplete");
+  const breaks = [0, 25, 50, 75, 101];
+  $("distribution").innerHTML = breaks.slice(0, -1).map((low, i) =>
+    card(scores.filter(client => client.score >= low && client.score < breaks[i + 1]).length,
+      `Displayed risk scores ${low}–${i === 3 ? 100 : breaks[i + 1] - 1}`)
+  ).join("");
   $("clientsempty").style.display = d.clients.length ? "none" : "block";
   t.style.display = d.clients.length ? "table" : "none";
-  t.innerHTML = d.clients.length ? `<tr><th>client</th><th>state</th><th>score</th><th>D</th><th>B</th><th>F (4xx rate)</th><th>C</th>
+  t.innerHTML = d.clients.length ? `<tr><th>client</th><th>enforced policy</th><th>last evaluated policy</th><th>score</th><th>D</th><th>B</th><th>F (4xx rate)</th><th>C</th>
     <th>req/s</th><th>peak/s</th><th>baseline</th><th>reqs / 4xx (span)</th><th>top endpoint</th><th>note</th></tr>` +
     d.clients.map((c) => `<tr><td title="${esc(c.last_transition)}">${esc(c.client)}</td>
+      <td><span class="pill ${esc(c.enforced_state)}">${esc(c.enforced_state)}</span></td>
       <td><span class="pill ${esc(c.state)}">${esc(c.state)}</span></td>
       <td>${fmt(c.score, 1)}${c.status && c.status !== "scored" ? ' <span class="muted">(' + esc(c.status) + ")</span>" : ""}</td>
       <td>${fmt(c.D)}</td><td>${fmt(c.B)}</td><td>${fmt(c.F)}</td><td>${fmt(c.C)}</td>
       <td>${fmt(c.rate)}</td><td>${int(c.peak)}</td><td>${fmt(c.baseline)}</td>
       <td>${int(c.n_requests)} / ${int(c.n_4xx)}</td><td>${esc(c.top_endpoint) || "—"}</td>
-      <td class="muted">${c.unavailable.length ? "unavailable: " + esc(c.unavailable.join(",")) : ""}</td></tr>`).join("") : "";
+      <td class="muted">${esc(c.state_reason)} ${c.unavailable.length ? "· unavailable: " + esc(c.unavailable.join(",")) : ""}</td></tr>`).join("") : "";
   $("clientsnote").textContent = d.total_clients > d.returned ? `Showing ${d.returned} of ${d.total_clients} clients.` :
     (d.clients.length ? `${d.total_clients} client(s). Hover a client id for its last state change.` : "");
 }
@@ -209,18 +272,31 @@ function renderEvents(d) {
       <td class="muted">${esc(e.reason)}</td></tr>`).join("") : "";
 }
 
+let refreshing = false;
+let clientFilter = "";
+
 async function refresh() {
+  if (refreshing || !getToken()) return;
+  const token = getToken();
+  refreshing = true;
+  const suffix = clientFilter ? "&client=" + encodeURIComponent(clientFilter) : "";
   try {
     const [ov, cl, ev] = await Promise.all([api("/admin/overview?seconds=" + $("win").value),
-                                            api("/admin/clients?limit=50"), api("/admin/events?limit=30")]);
+                                            api("/admin/clients?limit=50" + suffix), api("/admin/events?limit=30" + suffix)]);
+    if (getToken() !== token) return;
     showApp(); banner(""); $("app").style.opacity = 1;
     renderHealth(ov.health); renderRequests(ov.window, ov.enforced); renderClients(cl); renderEvents(ev);
+    if (["#audit-panel", "#configuration"].includes(location.hash)
+        && Date.now() - lastAuditRefresh > 4000) refreshEvidence();
     lastOk = new Date(); $("updated").textContent = "updated " + lastOk.toLocaleTimeString();
   } catch (e) {
+    if (getToken() !== token) return;
     if (e instanceof AuthError) { setToken(""); showLogin(e.message); return; }
     $("app").style.opacity = 0.45;                       // dim old numbers so they are not mistaken for live ones
     banner("Cannot refresh: " + e.message + (lastOk ? " (last good update " + lastOk.toLocaleTimeString() + ", showing older data)" : ""));
     $("updated").textContent = "update failed";
+  } finally {
+    refreshing = false;
   }
 }
 
@@ -230,8 +306,71 @@ function start() {
   refresh(); clearInterval(timer); timer = setInterval(refresh, 2000);
 }
 $("loginform").addEventListener("submit", (ev) => { ev.preventDefault(); setToken($("token").value.trim()); $("token").value = ""; start(); });
-$("signout").addEventListener("click", () => { setToken(""); showLogin("Token forgotten."); });
+$("signout").addEventListener("click", () => {
+  setToken("");
+  auditData = null;
+  for (const id of ["audit-table", "audit-summary", "config-values"]) $(id).replaceChildren();
+  $("audit-export").disabled = true;
+  showLogin("Token forgotten.");
+});
 $("win").addEventListener("change", refresh);
+$("client-filter").addEventListener("submit", (event) => {
+  event.preventDefault();
+  clientFilter = $("client-id").value.trim();
+  refresh();
+});
+let auditData;
+let lastAuditRefresh = 0;
+async function refreshEvidence() {
+  if (!getToken()) return;
+  const token = getToken();
+  lastAuditRefresh = Date.now();
+  try {
+    const params = new URLSearchParams({seconds: $("win").value});
+    if (clientFilter) params.set("client", clientFilter);
+    if ($("audit-state").value) params.set("state", $("audit-state").value);
+    const [data, config] = await Promise.all([
+      api("/admin/audit?" + params), api("/admin/configuration"),
+    ]);
+    if (token !== getToken()) return;
+    auditData = data;
+    $("audit-export").disabled = false;
+    $("audit-summary").textContent = [
+      `${data.request_count} matching requests · ${data.requests_per_second} req/s`,
+      `backend process total ${data.backend_process_total ?? "unavailable"}`,
+      `showing ${data.requests_returned} request records`,
+      data.truncated ? "Redis scan capped" : "",
+      data.redis_enforcement_record ? `Redis record ${data.redis_enforcement_record}` : "",
+    ].filter(Boolean).join(" · ");
+    const columns = ["ts", "client", "endpoint", "gateway", "policy", "status", "outcome",
+                     "capacity", "remaining", "refill", "up_status", "backend_receipt"];
+    const labels = ["Timestamp", "Client", "Route", "Replica", "Policy", "HTTP", "Decision",
+                    "Capacity", "Remaining", "Refill/s", "Upstream HTTP", "Backend receipt"];
+    $("audit-table").innerHTML = "<tr>" + labels.map(label => `<th>${label}</th>`).join("") + "</tr>" +
+      data.requests.map(row => "<tr>" + columns.map(key => {
+        const value = key === "ts" ? new Date(Number(row.ts)).toLocaleTimeString() : row[key];
+        return `<td>${esc(value || "—")}</td>`;
+      }).join("") + "</tr>").join("");
+    $("config-values").textContent = JSON.stringify(config, null, 2);
+  } catch (error) {
+    if (token === getToken()) $("audit-summary").textContent = error.message;
+  }
+}
+$("audit-form").addEventListener("submit", (event) => { event.preventDefault(); refreshEvidence(); });
+$("audit-export").addEventListener("click", () => {
+  if (!auditData || !getToken()) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(auditData, null, 2)], {type: "application/json"}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "daymark-shield-audit.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$("blocked-link").addEventListener("click", () => { $("audit-state").value = "BLOCKED"; refreshEvidence(); });
+function openEvidence() {
+  if (["#audit-panel", "#configuration"].includes(location.hash)) refreshEvidence();
+}
+window.addEventListener("hashchange", openEvidence);
 start();
 </script>
 </body>

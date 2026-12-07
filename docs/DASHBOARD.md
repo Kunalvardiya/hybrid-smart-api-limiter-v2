@@ -1,5 +1,10 @@
 # Monitoring dashboard
 
+In the two-gateway Compose setup, open the [operator loopback listener](http://127.0.0.1:8083/dashboard).
+The dashboard lists both replica heartbeats and backend probe results and supports exact client
+identity filtering. Client rows distinguish current enforcement from the last worker decision.
+Historical timing and window measurements below refer to the original stack.
+
 A single static page served by the gateway at **`/dashboard`**, backed by three read-only JSON endpoints
 under **`/admin`**. No framework, no build step, no external scripts or fonts (it works offline).
 It refreshes every 2 seconds.
@@ -36,7 +41,7 @@ Nothing is estimated or made up. If the backend has no value the page shows "—
 | Worker running / stale / no heartbeat | `worker:heartbeat` (new: the worker writes it about once a second, expires after 30 s) | *running* < 5 s old, *stale* otherwise, *no heartbeat* if absent (not started, or dead for 30 s) |
 | Stream length, lag, unacknowledged | `XLEN`, `XINFO GROUPS` on `telemetry:events` | *lag* is shown as "—" when Redis does not report it |
 | Telemetry events lost since gateway start | gateway publisher counter | events dropped by the gateway itself (see `docs/TELEMETRY.md`) |
-| Policy cache age | gateway policy cache | how long since the gateway last refreshed the policy table |
+| Policy cache age | gateway policy cache | age of this gateway’s Redis-outage fallback snapshot |
 | Total / allowed / 429 / BLOCKED requests | `telemetry:events`, last *N* seconds | `allowed` = forwarded (includes fail-open bypasses, listed separately when present) |
 | Upstream 4xx rate | same events | 4xx answers from the protected API ÷ requests that reached it. The gateway's own 429s are excluded. "—" when nothing reached the API |
 | Avg requests/s, busiest second, per-second chart | same events, grouped by their one-second window id | avg is over the seconds actually covered, not the full window |

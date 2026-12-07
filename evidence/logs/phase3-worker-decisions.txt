@@ -1,0 +1,8 @@
+2026-12-05 16:59:58,103 worker INFO policy key:14b1c47e0879a8d4: NORMAL -> MONITORED (score 25.0 >= 25 (enter MONITORED))
+2026-12-05 17:00:08,114 worker INFO policy key:14b1c47e0879a8d4: MONITORED -> NORMAL (score 0.0 < 20 and dwell 10s >= 10s (leave MONITORED))
+2026-12-05 17:00:40,158 worker INFO policy key:ecad9cc05a70dac5: NORMAL -> MONITORED (score 30.5 >= 25 (enter MONITORED))
+2026-12-05 17:00:46,165 worker INFO policy key:ecad9cc05a70dac5: MONITORED -> THROTTLED (score 50.0 >= 50 (enter THROTTLED))
+2026-12-05 17:01:01,179 worker INFO policy key:ecad9cc05a70dac5: THROTTLED -> BLOCKED (score 75.0 >= 75 (enter BLOCKED))
+2026-12-05 17:02:01,260 worker INFO policy key:ecad9cc05a70dac5: BLOCKED -> THROTTLED (score 0.0 < 70 and dwell 60s >= 60s (leave BLOCKED))
+2026-12-05 17:02:31,308 worker INFO policy key:ecad9cc05a70dac5: THROTTLED -> MONITORED (score 0.0 < 45 and dwell 30s >= 30s (leave THROTTLED))
+2026-12-05 17:02:41,317 worker INFO policy key:ecad9cc05a70dac5: MONITORED -> NORMAL (score 0.0 < 20 and dwell 10s >= 10s (leave MONITORED))

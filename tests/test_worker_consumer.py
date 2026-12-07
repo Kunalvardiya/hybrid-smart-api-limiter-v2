@@ -128,7 +128,9 @@ async def test_redis_write_failure_keeps_records_in_outbox(r, monkeypatch):
     monkeypatch.setattr(w, "flush_outbox", boom)
     with pytest.raises(OSError):
         await w.process_once(block_ms=None)
-    assert w._outbox                                         # kept, not lost
+    assert w._outbox
+    assert (await r.xpending(TELEMETRY_STREAM, CONSUMER_GROUP))["pending"] > 0
     monkeypatch.setattr(w, "flush_outbox", real)
-    await w.flush_outbox()
+    await w.process_once(block_ms=None)
     assert await r.exists(policy_key("ip:5.5.5.5")) and not w._outbox
+    assert (await r.xpending(TELEMETRY_STREAM, CONSUMER_GROUP))["pending"] == 0

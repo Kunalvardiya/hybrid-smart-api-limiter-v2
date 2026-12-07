@@ -1,15 +1,7 @@
-"""The gateway's local copy of the enforcement table.
+"""A time-bounded fallback for known blocks when Redis cannot be reached.
 
-Fast path: `get()` is a plain dictionary lookup. It does no I/O and is not a coroutine,
-so reading policy can never slow a request.
-Slow path: a background task copies Redis hash `policy:enforced` into the dictionary every
-`refresh_s` seconds and swaps it in with one assignment.
-
-Staleness rules (fail toward the plain token bucket, which is the deterministic baseline):
-  * an entry whose `updated_ms` is older than `max_age_s` is ignored: the behaviour worker
-    refreshes entries on every evaluation, so an old entry means the worker has stopped;
-  * if the table cannot be refreshed for `max_age_s`, the whole cache is ignored.
-Between refreshes a client can be up to `refresh_s` behind the latest policy.
+Healthy requests enforce the authoritative Redis policy in the token-bucket
+script. The background snapshot also supplies cache diagnostics.
 """
 import asyncio
 import logging
@@ -28,6 +20,7 @@ log = logging.getLogger("policy-cache")
 class PolicyView:
     state: State
     multiplier: float
+    updated_ms: int = 0
 
 
 NORMAL_VIEW = PolicyView(State.NORMAL, 1.0)
@@ -48,7 +41,10 @@ class PolicyCache:
         """O(1), no I/O."""
         if self._last_ok is None or time.monotonic() - self._last_ok > self._max_age_s:
             return NORMAL_VIEW
-        return self._view.get(client_id, NORMAL_VIEW)
+        view = self._view.get(client_id, NORMAL_VIEW)
+        if view.updated_ms and time.time() * 1000 - view.updated_ms <= self._max_age_s * 1000:
+            return view
+        return NORMAL_VIEW
 
     async def refresh(self) -> None:
         raw = await self._client.hgetall(ENFORCED_HASH)
@@ -64,7 +60,7 @@ class PolicyCache:
             if now_ms - updated_ms > self._max_age_s * 1000:
                 stale += 1
                 continue
-            view[client_id] = PolicyView(state, multiplier)
+            view[client_id] = PolicyView(state, multiplier, updated_ms)
         self._view = view                       # single atomic swap
         self.ignored_stale = stale
         self._last_ok = time.monotonic()

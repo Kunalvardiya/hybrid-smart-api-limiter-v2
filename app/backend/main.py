@@ -3,9 +3,47 @@
 The /api/fail/{code} endpoint lets tests and Locust produce 4xx/5xx
 responses on demand, which feeds the failure-rate feature (F) later.
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 
-app = FastAPI(title="Protected Demo API")
+from app.backend.catalog import router as catalog_router
+from app.backend.checkout import router as checkout_router
+from app.common.redis_client import close_redis, create_redis
+from app.config import load_settings
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.checkout_redis = create_redis(load_settings())
+    try:
+        yield
+    finally:
+        await close_redis(app.state.checkout_redis)
+
+
+app = FastAPI(title="Protected Demo API", lifespan=lifespan)
+app.include_router(catalog_router)
+app.include_router(checkout_router)
+protected_requests = 0
+
+
+@app.middleware("http")
+async def tally_protected_requests(request, call_next):
+    global protected_requests
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    protected_requests += 1
+    receipt = protected_requests
+    response = await call_next(request)
+    response.headers["X-Backend-Receipt"] = str(receipt)
+    return response
+
+
+@app.get("/internal/metrics")
+async def metrics():
+    return {"protected_requests": protected_requests}
+
 
 
 @app.get("/healthz")

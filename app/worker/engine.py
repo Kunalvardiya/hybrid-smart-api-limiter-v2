@@ -16,6 +16,7 @@ How it works
      scored as a quiet client.
 """
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.worker.features import ewma, feature_b, feature_c, feature_d, feature_f
@@ -38,6 +39,7 @@ class ClientState:
     baseline: float | None = None
     obs_count: int = 0                 # evaluations the baseline has learned from
     next_eval: int | None = None
+    resume_after_win: int | None = None  # Redis has already persisted decisions through this window
     first_win: int | None = None       # first window in which this client was seen (ramp-in handling)
     counts: dict[int, WindowStats] = field(default_factory=dict)
 
@@ -107,11 +109,13 @@ class BehaviourEngine:
         if self.complete_from is None:
             self.complete_from = first_win
 
-    def seed_client(self, client: str, baseline: float | None, obs_count: int) -> None:
+    def seed_client(self, client: str, baseline: float | None, obs_count: int,
+                    resume_after_win: int | None = None) -> None:
         """Restore a persisted baseline (e.g. after a worker restart)."""
         st = self.clients.setdefault(client, ClientState())
         if st.baseline is None:
             st.baseline, st.obs_count = baseline, obs_count
+        st.resume_after_win = resume_after_win
 
     def ingest(self, event: dict) -> None:
         try:
@@ -133,7 +137,8 @@ class BehaviourEngine:
             self.late_events += 1               # window already final; cannot be applied
             return
         st = self.clients.setdefault(client, ClientState())
-        st.next_eval = win if st.next_eval is None else min(st.next_eval, win)
+        next_win = max(win, st.resume_after_win + 1) if st.resume_after_win is not None else win
+        st.next_eval = next_win if st.next_eval is None else min(st.next_eval, next_win)
         st.first_win = win if st.first_win is None else min(st.first_win, win)
         w = st.counts.setdefault(win, WindowStats())
         w.total += 1
@@ -145,8 +150,8 @@ class BehaviourEngine:
         self.watermark = win if self.watermark is None else max(self.watermark, win)
 
     # ---- evaluation -----------------------------------------------------------
-    def advance(self) -> list[ScoreRecord]:
-        """Evaluate all newly closed windows; returns the latest record per client."""
+    def advance(self, observe: Callable[[ScoreRecord], None] | None = None) -> list[ScoreRecord]:
+        """Evaluate newly closed windows, reporting each evaluation to an optional observer."""
         if self.watermark is None:
             return []
         closed = self.watermark - self.p.grace_s
@@ -156,12 +161,14 @@ class BehaviourEngine:
         pinned = self.keep_alive()
         for client, st in list(self.clients.items()):
             if st.next_eval is None and client in pinned:
-                st.next_eval = closed
+                st.next_eval = max(closed, st.resume_after_win + 1) if st.resume_after_win is not None else closed
             if st.next_eval is None or st.next_eval > closed:
                 continue
             last, w = None, st.next_eval
             while w <= closed:
                 last = self._evaluate(client, st, w)
+                if observe:
+                    observe(last)
                 quiet_from = (max(st.counts) + self.p.span_s) if st.counts else w
                 # Nothing can change until `closed`: skip the empty seconds in between.
                 w = closed if (w >= quiet_from and w < closed) else w + 1

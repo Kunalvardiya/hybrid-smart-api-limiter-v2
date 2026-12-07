@@ -8,19 +8,25 @@ A deterministic Redis **token bucket** protects the API on the fast path. Reques
 **NORMAL → MONITORED → THROTTLED → BLOCKED** with hysteresis, minimum dwell times and gradual recovery, and the
 gateway applies that policy.
 
-**Scope:** Phase I (architecture/requirements) and Phase II (implementation). Phase III (experiments against a static
-limiter, evaluation, final report) is **not** part of this repository yet.
+**Local judge demonstration:** Daymark Supply and a token-authenticated operator dashboard run behind
+a local Nginx proxy and two independent FastAPI gateway containers. The original single-gateway mode
+remains available for the existing Locust tooling.
 
+```text
+Judge → Nginx → gateway A or B → protected backend
+                     │
+                     ├── Redis Lua → policy lookup + token spend in one operation
+                     └── telemetry stream → behaviour worker → Redis policy and transition history
+Operator → separate loopback listener → token-authenticated monitoring
 ```
-client ─► gateway ─► protected API                      gateway ─► Redis Stream ─► behaviour worker
-           │ policy lookup (local cache)                                              │ windows, EWMA, D B F C, score
-           │ token bucket (Redis Lua)                                                 ▼ state machine
-           └ telemetry (async queue, no I/O)            gateway ◄── policy table (Redis) ◄── enforcement state
-```
+
+See [Phase 2 audit and runbook](docs/SHIELD_DEMO.md) for macOS commands, the reproducible
+four-state acceptance test, and its scope. The archived Phase II review and load reports document
+earlier runs.
 
 | Read this | For |
 |---|---|
-| [docs/PHASE2_REVIEW.md](docs/PHASE2_REVIEW.md) | **Completion review: requirement-by-requirement status, defects found, checklist** |
+| [docs/PHASE2_REVIEW.md](docs/PHASE2_REVIEW.md) | Archived single-gateway review |
 | [docs/DEMO.md](docs/DEMO.md) | **How to demonstrate the project to evaluators** |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, Redis keys, design decisions |
 | [docs/TELEMETRY.md](docs/TELEMETRY.md) · [SCORING.md](docs/SCORING.md) · [POLICY.md](docs/POLICY.md) | Event schema, score maths and parameters, state machine and thresholds |
@@ -59,7 +65,7 @@ $rand = { -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 32 | ForEach-Ob
 data; leave it empty and the dashboard/admin API stay disabled. Optional tuning variables are listed in
 `.env.example` and documented in `docs/SCORING.md` and `docs/POLICY.md`.
 
-## 3. Start the system (Docker)
+## 3. Start the single-gateway stack (Docker)
 
 1. Start **Docker Desktop** and wait until it says *Engine running*.
 2. Build and start everything:

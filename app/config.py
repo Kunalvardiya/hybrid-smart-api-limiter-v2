@@ -24,6 +24,8 @@ class Settings:
     redis_max_connections: int = 50    # gateway Redis pool size; extra requests wait (blocking pool)
     # Shared secret for the read-only /admin API and dashboard data. Empty = admin API disabled.
     admin_token: str = ""
+    gateway_id: str = "gateway"
+    gateway_peers: tuple[str, ...] = ()
     policy_refresh_s: float = 1.0      # how often the gateway copies the policy table
     policy_max_age_s: float = 120.0    # policy older than this is ignored (worker presumed down)
     blocked_retry_after_s: int = 60    # Retry-After sent to BLOCKED clients
@@ -48,6 +50,8 @@ def load_settings() -> Settings:
     keys = [k.strip() for k in env.get("ALLOWED_API_KEYS", "").split(",") if k.strip()]
     return Settings(
         admin_token=env.get("ADMIN_TOKEN", ""),
+        gateway_id=env.get("GATEWAY_ID", "gateway"),
+        gateway_peers=tuple(env.get("GATEWAY_PEERS", "").split()),
         policy_refresh_s=float(env.get("POLICY_REFRESH_S", "1.0")),
         policy_max_age_s=float(env.get("POLICY_MAX_AGE_S", "120")),
         blocked_retry_after_s=int(env.get("POLICY_DWELL_BLOCKED_S", "60")),

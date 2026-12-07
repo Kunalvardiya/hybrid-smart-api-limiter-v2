@@ -1,0 +1,25 @@
+sequenceDiagram
+    participant B as Browser
+    participant N as Nginx
+    participant G as Gateway A or B
+    participant R as Redis
+    participant P as Protected backend
+    participant W as Worker
+    B->>N: Protected storefront GET
+    N->>G: Forward request to selected replica
+    G->>R: Atomically read policy and evaluate bucket with Lua
+    alt BLOCKED policy
+        R-->>G: Block, bucket unchanged
+        G-->>B: 429, blocked, upstream status 0
+    else Bucket exhausted
+        R-->>G: Limit with retry delay
+        G-->>B: 429, limited, upstream status 0
+    else Allowed
+        R-->>G: Debit and return effective limits
+        G->>P: Forward request
+        P-->>G: HTTP response and backend receipt
+        G-->>B: Response with decision headers
+    end
+    G-->>R: Publish queued telemetry
+    R-->>W: Deliver stream entries
+    W->>R: Persist score and policy before acknowledgement

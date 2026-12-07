@@ -1,0 +1,9 @@
+200 http://127.0.0.1:18862/demo/shop
+200 http://127.0.0.1:18862/demo/product/daypack
+200 http://127.0.0.1:18862/api/store/catalog?category=Carry
+200 http://127.0.0.1:18862/api/store/profiles/maya
+404 http://127.0.0.1:18862/admin/audit
+200 http://127.0.0.1:18863/healthz
+401 http://127.0.0.1:18863/admin/audit
+401 http://127.0.0.1:18863/admin/audit
+200 http://127.0.0.1:18863/admin/audit

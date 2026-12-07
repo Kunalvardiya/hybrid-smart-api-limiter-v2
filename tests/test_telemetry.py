@@ -250,3 +250,35 @@ async def test_stream_is_trimmed_to_maxlen():
     await p.flush()
     await p.stop()
     assert await client.xlen(TELEMETRY_STREAM) < 1000
+
+
+async def test_gap_dropped_during_a_write_keeps_its_own_time_bounds(monkeypatch):
+    server = fakeredis.FakeServer()
+    client = fakeredis.FakeAsyncRedis(server=server, decode_responses=True)
+    publisher = TelemetryPublisher(client, queue_size=1)
+    publisher.record(ev(1))
+    assert not publisher.record(ev(2))
+    original_pipeline = client.pipeline
+
+    def pipeline(*args, **kwargs):
+        pipe = original_pipeline(*args, **kwargs)
+        execute = pipe.execute
+
+        async def execute_with_drop():
+            assert not publisher.record(ev(50))
+            return await execute()
+
+        pipe.execute = execute_with_drop
+        return pipe
+
+    with monkeypatch.context() as patches:
+        patches.setattr(client, "pipeline", pipeline)
+        await publisher._publish([ev(3)])
+    await publisher._publish([ev(51)])
+
+    gaps = [fields for fields in read_stream(server) if fields["type"] == "gap"]
+    assert [(gap["lost"], gap["from_ts"], gap["to_ts"]) for gap in gaps] == [
+        ("1", "1000002", "1000002"),
+        ("1", "1000050", "1000050"),
+    ]
+    assert publisher.lost == 2

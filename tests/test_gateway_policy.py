@@ -1,8 +1,8 @@
 """Gateway enforcement tests: the policy table in Redis changes how the token bucket is applied."""
-import asyncio
 import hashlib
 import inspect
 import time
+from types import SimpleNamespace
 
 import fakeredis
 import httpx
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.backend.main import app as backend_app
 from app.common.keys import TELEMETRY_STREAM, bucket_key
-from app.gateway import main as gateway_main
+from app.gateway import main as gateway_main, policy_cache
 from app.gateway.policy_cache import PolicyCache
 from app.policy.params import State
 from app.policy.store import ENFORCED_HASH, format_enforced
@@ -126,11 +126,13 @@ def test_policy_lookup_is_synchronous_so_it_cannot_block_the_fast_path():
     assert not inspect.iscoroutinefunction(PolicyCache.get)
 
 
-async def test_cache_keeps_last_policy_when_redis_fails_then_gives_up_after_max_age():
+async def test_cache_keeps_last_policy_when_redis_fails_then_gives_up_after_max_age(monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(policy_cache, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
     server = fakeredis.FakeServer()
     client = fakeredis.FakeAsyncRedis(server=server, decode_responses=True)
     await client.hset(ENFORCED_HASH, "ip:1.1.1.1",
-                      format_enforced(State.BLOCKED, 0.0, int(time.time() * 1000)))
+                      format_enforced(State.BLOCKED, 0.0, int((now - 0.2) * 1000)))
     cache = PolicyCache(client, refresh_s=0.05, max_age_s=0.3)
     await cache.refresh()
     assert cache.get("ip:1.1.1.1").state == State.BLOCKED
@@ -140,7 +142,7 @@ async def test_cache_keeps_last_policy_when_redis_fails_then_gives_up_after_max_
     with pytest.raises(Exception):
         await cache.refresh()
     assert cache.get("ip:1.1.1.1").state == State.BLOCKED          # within max age: keep enforcing
-    await asyncio.sleep(0.4)
+    now += 0.15  # Entry expires before the snapshot itself.
     assert cache.get("ip:1.1.1.1").state == State.NORMAL            # too old: fall back to plain bucket
 
 

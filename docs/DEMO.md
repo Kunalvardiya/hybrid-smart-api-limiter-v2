@@ -1,5 +1,7 @@
 # Demonstrating the project to evaluators
 
+For the two-gateway judge demo and real HTTP checks, use the [Phase 2 runbook](SHIELD_DEMO.md). The steps below describe the original single-gateway presentation.
+
 A 12-15 minute demo that shows every Phase II requirement working on the real stack (Docker), with honest limits.
 Practise it once beforehand: the main scenario takes about 3.5 minutes of wall-clock time.
 

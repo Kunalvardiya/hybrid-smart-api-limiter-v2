@@ -1,0 +1,13 @@
+Concurrent shared bucket: {('gateway-b', 200, 'NORMAL', 'allowed', '20'): 10, ('gateway-a', 200, 'NORMAL', 'allowed', '20'): 10, ('gateway-b', 429, 'NORMAL', 'limited', '20'): 10, ('gateway-a', 429, 'NORMAL', 'limited', '20'): 10}
+NORMAL and baseline warmup: {('gateway-b', 200, 'NORMAL', 'allowed', '20'): 88, ('gateway-a', 200, 'NORMAL', 'allowed', '20'): 88}
+MONITORED: {('gateway-b', 200, 'MONITORED', 'allowed', '20'): 2, ('gateway-a', 200, 'MONITORED', 'allowed', '20'): 2}
+THROTTLED: {('gateway-b', 200, 'THROTTLED', 'allowed', '5'): 2, ('gateway-a', 200, 'THROTTLED', 'allowed', '5'): 1, ('gateway-a', 429, 'THROTTLED', 'limited', '5'): 11, ('gateway-b', 429, 'THROTTLED', 'limited', '5'): 10}
+THROTTLED after one second of refill: {('gateway-b', 429, 'THROTTLED', 'limited', '5'): 10, ('gateway-b', 200, 'THROTTLED', 'allowed', '5'): 2, ('gateway-a', 200, 'THROTTLED', 'allowed', '5'): 1, ('gateway-a', 429, 'THROTTLED', 'limited', '5'): 11}
+BLOCKED: {('gateway-b', 429, 'BLOCKED', 'blocked', None): 12, ('gateway-a', 429, 'BLOCKED', 'blocked', None): 12}
+Backend requests before/after isolated block probes: 318 318
+BLOCKED after bucket refill time: {('gateway-b', 429, 'BLOCKED', 'blocked', None): 2, ('gateway-a', 429, 'BLOCKED', 'blocked', None): 2}
+Unrelated client while primary is BLOCKED: {('gateway-b', 200, 'NORMAL', 'allowed', '20'): 2, ('gateway-a', 200, 'NORMAL', 'allowed', '20'): 2}
+Recovered to THROTTLED: {('gateway-a', 200, 'THROTTLED', 'allowed', '5'): 1, ('gateway-b', 200, 'THROTTLED', 'allowed', '5'): 1}
+Recovered to MONITORED: {('gateway-b', 200, 'MONITORED', 'allowed', '20'): 1, ('gateway-a', 200, 'MONITORED', 'allowed', '20'): 1}
+Recovered to NORMAL: {('gateway-a', 200, 'NORMAL', 'allowed', '20'): 1, ('gateway-b', 200, 'NORMAL', 'allowed', '20'): 1}
+Verified both gateways, shared bucket, every policy state, and recovery.

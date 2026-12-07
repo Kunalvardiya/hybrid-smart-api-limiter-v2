@@ -20,12 +20,14 @@ dropped and counted; the request is never delayed or failed by telemetry.
 |---|---|
 | Key | `telemetry:events` (defined in `app/common/keys.py`) |
 | Trimming | `XADD ... MAXLEN ~ 100000` (`TELEMETRY_STREAM_MAXLEN`). Approximate: Redis trims whole internal nodes, so the length can briefly exceed the limit. |
-| Consumers | Redis consumer group (created by the worker milestone) so events are acknowledged and not re-read |
+| Consumers | One Redis consumer group with one worker. Delivered entries are acknowledged after policy writes succeed. Pending entries may be replayed after an interruption. |
 | Values | All fields are stored as strings by Redis |
 
 ## Event types
 
 ### `type=req` — one per request
+
+Each request event includes the gateway instance id in `gateway`. The identity in `client` is the same identity used for the Redis bucket and policy lookup.
 
 | Field | Example | Meaning |
 |---|---|---|
