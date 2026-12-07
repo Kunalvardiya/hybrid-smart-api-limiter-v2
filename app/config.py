@@ -27,6 +27,7 @@ class Settings:
     gateway_id: str = "gateway"
     gateway_peers: tuple[str, ...] = ()
     policy_refresh_s: float = 1.0      # how often the gateway copies the policy table
+    reject_stale_restrictions: bool = False
     policy_max_age_s: float = 120.0    # policy older than this is ignored (worker presumed down)
     blocked_retry_after_s: int = 60    # Retry-After sent to BLOCKED clients
     telemetry_tick_s: float = 1.0      # heartbeat event interval for the worker's clock; 0 disables
@@ -53,6 +54,7 @@ def load_settings() -> Settings:
         gateway_id=env.get("GATEWAY_ID", "gateway"),
         gateway_peers=tuple(env.get("GATEWAY_PEERS", "").split()),
         policy_refresh_s=float(env.get("POLICY_REFRESH_S", "1.0")),
+        reject_stale_restrictions=env.get("POLICY_REJECT_STALE_RESTRICTIONS") == "1",
         policy_max_age_s=float(env.get("POLICY_MAX_AGE_S", "120")),
         blocked_retry_after_s=int(env.get("POLICY_DWELL_BLOCKED_S", "60")),
         telemetry_tick_s=float(env.get("TELEMETRY_TICK_S", "1.0")),

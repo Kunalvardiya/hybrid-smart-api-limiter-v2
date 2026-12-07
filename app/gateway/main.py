@@ -60,7 +60,8 @@ async def lifespan(app: FastAPI):
     # neither starve nor be starved by the request path's strict 0.5 s limits.
     app.state.admin_redis = create_redis(replace(settings, redis_timeout_s=5.0, redis_max_connections=4))
     app.state.bucket = TokenBucket(app.state.redis, settings.bucket_capacity,
-                                   settings.bucket_refill_per_sec, policy_max_age_s=settings.policy_max_age_s)
+                                   settings.bucket_refill_per_sec, policy_max_age_s=settings.policy_max_age_s,
+                                   reject_stale_restrictions=settings.reject_stale_restrictions)
     app.state.telemetry = TelemetryPublisher(
         app.state.redis, maxlen=settings.telemetry_maxlen,
         queue_size=settings.telemetry_queue_size, tick_s=settings.telemetry_tick_s)
@@ -151,6 +152,10 @@ async def limiter_snapshot(request: Request):
     except (redis_lib.RedisError, OSError):
         return JSONResponse({"error": "Live limiter data is unavailable."}, status_code=503, headers=headers)
 
+    if bucket.stale_restriction:
+        return JSONResponse({"error": "Restricted policy is stale; awaiting the worker."},
+                            status_code=503, headers={**headers, "X-Policy-Freshness": "stale"})
+
     counts = dict(accepted=0, rejected=0, limited=0, throttled=0, blocked=0)
     for _, event in entries[:cap]:
         if event.get("type") != "req" or event.get("client") != client:
@@ -236,6 +241,11 @@ async def handle(request: Request, path: str, client_id: str) -> tuple[Response,
         extra_headers = {"X-RateLimit-Status": "bypassed", "X-RateLimit-Consumed": "0"}
         outcome = "bypassed"
     else:
+        if result.stale_restriction:
+            return (JSONResponse({"error": "Restricted policy is stale; awaiting the worker."},
+                                 status_code=503, headers={"Retry-After": "5", "X-RateLimit-Consumed": "0",
+                                                           "X-Policy-State": result.state.name,
+                                                           "X-Policy-Freshness": "stale"}), "rejected", 0)
         if result.state == State.BLOCKED:
             return blocked_response(result.state, settings.blocked_retry_after_s)
         extra_headers = policy_headers(result.state, path)

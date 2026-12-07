@@ -36,6 +36,11 @@ if KEYS[2] then
   if raw then
     local name, scale, updated = string.match(raw, '^([A-Z]+):([^:]+):(%d+)$')
     scale, updated = tonumber(scale), tonumber(updated)
+    if updated and redis_now - updated > tonumber(ARGV[6]) and ARGV[8] == '1'
+        and ((name == 'BLOCKED' and scale == 0)
+          or (name == 'THROTTLED' and scale and scale > 0 and scale <= 1)) then
+      return {0, 0, 5000, 0, 0, name, "0", 1}
+    end
     if updated and redis_now - updated <= tonumber(ARGV[6]) then
       if name == 'BLOCKED' and scale == 0 then
         return {0, 0, 0, 0, 0, name, "0"}
@@ -93,11 +98,12 @@ class BucketResult:
     reset_s: int            # seconds until the bucket is full again
     state: State = State.NORMAL
     refill_per_sec: float = 0
+    stale_restriction: bool = False
 
 
 class TokenBucket:
     def __init__(self, client: redis.Redis, capacity: int, refill_per_sec: float,
-                 *, policy_max_age_s: float | None = None):
+                 *, policy_max_age_s: float | None = None, reject_stale_restrictions: bool = False):
         if capacity < 1:
             raise ValueError("capacity must be >= 1")
         if refill_per_sec <= 0:
@@ -105,6 +111,7 @@ class TokenBucket:
         self._capacity = capacity
         self._rate = refill_per_sec
         self._policy_max_age_s = policy_max_age_s
+        self._reject_stale_restrictions = reject_stale_restrictions
         self._script = client.register_script(_LUA)
 
     @property
@@ -135,13 +142,13 @@ class TokenBucket:
         if self._policy_max_age_s is not None:
             keys.append(ENFORCED_HASH)
         args.extend((client_id, int((self._policy_max_age_s or 0) * 1000),
-                     "peek" if peek else "consume"))
-        allowed, remaining, retry_ms, full_ms, capacity, state, refill = await self._script(keys=keys, args=args)
+                     "peek" if peek else "consume", int(self._reject_stale_restrictions)))
+        allowed, remaining, retry_ms, full_ms, capacity, state, refill, *degraded = await self._script(keys=keys, args=args)
         return BucketResult(
             allowed=bool(allowed),
             limit=capacity,
             remaining=int(remaining),
             retry_after_s=-(-int(retry_ms) // 1000),   # ceil to whole seconds
             reset_s=-(-int(full_ms) // 1000),
-            state=State[state], refill_per_sec=float(refill),
+            state=State[state], refill_per_sec=float(refill), stale_restriction=bool(degraded),
         )
