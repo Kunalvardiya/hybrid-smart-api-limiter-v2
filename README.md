@@ -20,19 +20,37 @@ Judge → Nginx → gateway A or B → protected backend
 Operator → separate loopback listener → token-authenticated monitoring
 ```
 
-See [Phase 2 audit and runbook](docs/SHIELD_DEMO.md) for macOS commands, the reproducible
-four-state acceptance test, and its scope. The archived Phase II review and load reports document
-earlier runs.
+## Run the judge demo on macOS
 
-| Read this | For |
-|---|---|
-| [docs/PHASE2_REVIEW.md](docs/PHASE2_REVIEW.md) | Archived single-gateway review |
-| [docs/DEMO.md](docs/DEMO.md) | **How to demonstrate the project to evaluators** |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, Redis keys, design decisions |
-| [docs/TELEMETRY.md](docs/TELEMETRY.md) · [SCORING.md](docs/SCORING.md) · [POLICY.md](docs/POLICY.md) | Event schema, score maths and parameters, state machine and thresholds |
-| [docs/LOAD_TESTING.md](docs/LOAD_TESTING.md) · [DASHBOARD.md](docs/DASHBOARD.md) · [TEST_REPORT.md](docs/TEST_REPORT.md) | Locust scenarios, monitoring dashboard, test report |
+You need Python 3.12 or newer, Docker Desktop with Compose v2, and a private Wi-Fi network shared by the Mac and both phones. If this is your first run, create the two-gateway `adaptive-shield` stack by following [Run on the Mac](docs/SHIELD_DEMO.md#run-on-the-mac). Keep the demo's default client-label settings for the private Wi-Fi session. If the containers already exist, reuse their credentials.
 
----
+From the repository root, run:
+
+```sh
+python3 start-lan-demo.py
+```
+
+The launcher starts any stopped demo containers, opens the [Mac-only operator dashboard](http://127.0.0.1:8083/dashboard), and prints one **phone URL** for both phones. Paste your existing `ADMIN_TOKEN` into the dashboard. Open the printed URL on each phone while it is connected to the same Wi-Fi. Keep the launcher running in Terminal. **Ctrl+C** closes its LAN listener while leaving the containers running.
+
+The launcher uses your current Wi-Fi address and prefers port 18082. Use the printed URL if the address changes or that port is occupied. The [Mac storefront](http://127.0.0.1:8082/demo), the dashboard, and the Windows development stack keep their existing ports. If a phone cannot open the link, check that it is on the same private network and that the network allows devices to reach each other.
+
+### Show two separate clients
+
+1. Open **Security → Check API** on each phone. Expand **Connection details** and confirm the client IDs differ. Filter by each ID in the operator dashboard.
+2. Run **Run adaptive walkthrough** on phone 1. A **429 `limited`** indicates bucket exhaustion. A **429 `blocked`** means the gateway denied access by policy before contacting the backend.
+3. While phone 1 is blocked, tap **Check API** on phone 2 and show **HTTP 200**. In the operator audit, show that phone 1's blocked rows lack a backend receipt. Use **Watch recovery** on phone 1 to observe access return.
+4. Demonstrate simulated checkout on the Mac. The HTTP LAN link is for browsing and the Security Center. Checkout uses a secure-context browser API.
+
+### Evidence and deployment status
+
+- [Architecture and request flow](docs/ARCHITECTURE_AND_REQUEST_FLOW.md) explains the two replicas, shared Redis bucket, and worker.
+- [Judge walkthrough](docs/JUDGE_DEMO_GUIDE.md) gives the presentation sequence. [Checkout and monitoring](docs/CHECKOUT_AND_MONITORING.md) describes the storefront and audit fields.
+- [Two-gateway acceptance trace](evidence/http/checkout-policy-verification.txt) records the shared bucket, isolation, all four states, and recovery. [Audit test output](evidence/tests/faculty-audit-pytest.txt) records the verified backup's 228 passing tests.
+- The storefront was opened on a physical phone over local Wi-Fi. This branch is for the LAN demo. Oracle preparation is separate, with a pending operator security fix and cloud verification.
+
+## Windows and single-gateway development
+
+The Windows and PowerShell instructions below cover the original single-gateway development and Locust workflow. See [load testing](docs/LOAD_TESTING.md), [telemetry](docs/TELEMETRY.md), [scoring](docs/SCORING.md), and [policy](docs/POLICY.md) for details.
 
 ## 1. Prerequisites
 
@@ -180,15 +198,10 @@ Stop the no-Docker stand-in with `Ctrl+C`. Leaving Docker Desktop running is har
 
 ## 9. Security notes
 
-* Secrets live only in `.env` (git-ignored). Redis requires a password; Redis and the gateway are published on
-  `127.0.0.1` only; the backend is not published at all, so clients must go through the gateway.
-* The admin API/dashboard is **off** unless `ADMIN_TOKEN` is set; the token is compared in constant time and is never
-  accepted in a URL.
-* Client identity is a hashed `X-API-Key` or the source IP; `X-Forwarded-For` is ignored. **By default any API key is
-  accepted as a label** (development). For anything beyond a demo, set `ALLOWED_API_KEYS` so invented keys fall back to
-  the IP identity. Risks (NAT, spoofed identities, distributed clients) are in `docs/TELEMETRY.md`.
-* Not implemented: TLS, request-body size limits, real authentication of API keys, brute-force protection of the admin
-  token. Do not expose this beyond localhost.
+- Store credentials in ignored environment files or a private shell environment. The dashboard API requires `ADMIN_TOKEN`; keep its listener on Mac loopback.
+- The two-gateway demo publishes only the Nginx judge and operator listeners on loopback. The LAN launcher forwards only to the judge listener. Redis, the backend, and replicas have no published host ports in that layout.
+- The single-gateway development listener ignores forwarded headers. The two-gateway Nginx proxy replaces the forwarded address before sending the request to a replica.
+- The private demo accepts browser-generated client labels. Use the LAN launcher on trusted Wi-Fi for the presentation. Public deployment requires HTTPS, validated identities, and independent ingress protection.
 
 ## 10. Status
 
