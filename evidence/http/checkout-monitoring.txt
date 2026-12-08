@@ -1,0 +1,2 @@
+Ports 8082/8083: judge and operator routes verified. Five gateway debits matched five audit rows.
+Available tokens 20 → 15 → 20; Redis refill 10.0/s; policy NORMAL.

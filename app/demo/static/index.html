@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daymark Supply</title>
+  <link rel="stylesheet" href="/demo/store.css">
+  <script src="/demo/store.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap nav">
+      <a class="brand" href="/demo"><span aria-hidden="true">✳</span> Daymark Supply</a>
+      <nav aria-label="Main navigation">
+        <a href="/demo">Home</a><a href="/demo/shop">Shop</a><a href="/demo/deals">Deals</a>
+        <a href="/demo/account">Account</a><a href="/demo/bag">Bag</a>
+        <a href="/demo/security">Security</a><a href="/demo/history">History</a><a href="/demo/help">Help</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="home" class="hero" data-pages="home" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">THE EVERYDAY COLLECTION</p>
+        <h1 id="title">Made for<br>the everyday.</h1>
+        <p>Considered carry, drinkware and stationery for workdays and weekends.</p>
+        <a class="button" href="/demo/shop">Browse the collection <span aria-hidden="true">↘</span></a>
+      </div>
+      <img class="hero-art" src="/demo/daymark-editorial.jpg" width="1200" height="800" alt="Olive canvas daypack, flask and notebook on a sunlit stone bench">
+    </section>
+    <section id="shop" data-pages="home shop deals" aria-labelledby="shop-title">
+      <div class="section-head">
+        <h2 id="shop-title">Shop the collection</h2>
+        <form id="search" class="controls" role="search">
+          <label class="sr-only" for="query">Search products</label>
+          <input id="query" name="q" type="search" maxlength="80" placeholder="Search products">
+          <button type="submit">Search</button>
+          <button id="reset-search" class="secondary" type="button" hidden>Clear</button>
+        </form>
+      </div>
+      <label class="category-picker">Category <select id="category"><option value="">All categories</option></select></label>
+      <p id="catalog-message" class="message" role="status"></p>
+      <div id="products" class="products" aria-busy="true"></div>
+    </section>
+    <section id="product-page" data-pages="product" class="panel"><a href="/demo/shop">← Back to shop</a><div id="product-page-content" aria-live="polite"></div></section>
+    <section id="profile" data-pages="account" class="panel" aria-labelledby="profile-title">
+      <h2 id="profile-title">Fictional customer profiles</h2>
+      <form id="profile-form" class="controls">
+        <label for="customer">Customer</label>
+        <select id="customer">
+          <option value="maya">Maya Rao</option>
+          <option value="dev">Dev Shah</option>
+        </select>
+        <button type="submit">View profile</button>
+      </form>
+      <div class="profile-result" aria-live="polite">
+        <p id="profile-result" class="message"></p>
+        <p id="profile-interests" class="message muted"></p>
+        <h3>Sample order history</h3><ul id="orders"></ul>
+      </div>
+      <h3>Your demo orders</h3><ul id="recent-orders"></ul>
+    </section>
+    <section id="bag" data-pages="bag" class="panel">
+      <h2>Your bag</h2>
+      <ul id="bag-items" class="bag-items"></ul><p id="bag-total" role="status"></p>
+      <div class="controls"><a id="checkout-link" class="button" href="/demo/checkout" hidden>Continue to checkout</a><a href="/demo/shop">Continue shopping</a></div>
+    </section>
+    <section id="checkout" data-pages="checkout" class="panel">
+      <a href="/demo/bag">← Back to bag</a>
+      <h2>Checkout</h2>
+      <p>Demo only. Enter fictional delivery information. No payment is processed.</p>
+      <div class="checkout-grid">
+        <form id="checkout-form">
+          <fieldset>
+            <legend>Customer and delivery</legend>
+            <label>Full name <input name="name" required maxlength="120" autocomplete="off"></label>
+            <label>Email <input name="email" type="email" required maxlength="120" autocomplete="off"></label>
+            <label>Delivery address <input name="address" required maxlength="120" autocomplete="off"></label>
+            <label>City <input name="city" required maxlength="120" autocomplete="off"></label>
+            <label>Six-digit PIN code <input name="postal_code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Payment simulation</legend>
+            <label>Method <select name="payment_method" id="payment-method">
+              <option value="upi">UPI simulation</option><option value="card">Card simulation</option>
+              <option value="cod">Cash on delivery simulation</option>
+            </select></label>
+            <label id="simulation-result">Simulated outcome <select name="payment_result" id="payment-result">
+              <option value="success">Approve payment</option><option value="failure">Decline payment</option>
+            </select></label>
+          </fieldset>
+          <button id="place-order" type="submit">Place demo order</button>
+        </form>
+        <aside aria-labelledby="checkout-summary-title">
+          <h3 id="checkout-summary-title">Order summary</h3><ul id="checkout-items"></ul><p id="checkout-total"></p>
+        </aside>
+      </div>
+      <p id="checkout-result" role="status"></p>
+    </section>
+    <section id="confirmation" data-pages="confirmation" class="panel">
+      <h2>Order confirmation</h2>
+      <p id="confirmation-message" role="status"></p>
+      <div class="controls"><a class="button" href="/demo/account">View order history</a><a href="/demo/shop">Continue shopping</a></div>
+    </section>
+    <section id="help" data-pages="help" class="panel">
+      <h2>Help and about Daymark</h2>
+      <p>Daymark Supply is a fictional store for a live adaptive API protection demonstration. Products and customer profiles are fictional. Your bag stays in the browser and demo orders appear in this session’s order history.</p>
+      <h3>Why did a request fail?</h3>
+      <p>An exhausted bucket rejects excess requests until tokens refill. A policy block temporarily prevents protected requests from reaching the backend. Open the Security Center to check your session and follow recovery.</p>
+      <a href="/demo/security">Open Security Center</a>
+    </section>
+    <section id="activity" data-pages="security history" aria-labelledby="activity-title">
+      <h2 id="activity-title">Security Center</h2><p id="security-alert" class="security-alert" role="status" hidden></p>
+      <div class="panels" id="security-panels">
+        <div class="panel">
+          <h3>API status</h3>
+          <dl class="status-grid" aria-live="polite">
+            <div><dt>Last response</dt><dd id="last-status">No response yet</dd></div>
+            <div><dt>Policy on response</dt><dd id="last-policy">—</dd></div>
+            <div><dt>Round-trip latency</dt><dd id="last-latency">—</dd></div>
+            <div><dt>Tokens remaining</dt><dd id="last-tokens">—</dd></div>
+            <div><dt>Bucket capacity</dt><dd id="last-capacity">—</dd></div>
+            <div><dt>Refill rate</dt><dd id="last-refill">—</dd></div>
+            <div><dt>Retry delay</dt><dd id="last-retry">—</dd></div>
+          </dl>
+          <p id="last-message" class="message" role="status"></p>
+          <button id="probe" type="button">Check API</button>
+          <details class="connection">
+            <summary>Connection details</summary>
+            <dl>
+              <div><dt>Client identity</dt><dd><code id="last-client">—</code></dd></div>
+              <div><dt>Gateway</dt><dd id="last-gateway">—</dd></div>
+            </dl>
+          </details>
+        </div>
+        <div class="panel demo">
+          <h3>Rate limiter demonstration</h3>
+          <p>A quick burst tests the token bucket. The adaptive test uses this tab’s identity for about a minute, starting with normal browsing before increasing traffic. If the gateway blocks the session, try opening a product to see the block in effect.</p>
+          <div class="controls">
+            <button id="burst" type="button">Send a quick burst</button>
+            <button id="adaptive" type="button">Run adaptive walkthrough</button>
+            <button id="isolate" type="button" class="secondary">Test another client</button>
+            <button id="recover" type="button" class="secondary">Watch recovery</button>
+            <button id="stop" type="button" class="secondary" disabled>Stop test</button>
+          </div>
+          <p id="burst-result" class="message" role="status"></p>
+          <ul id="test-evidence" aria-label="Observed HTTP responses"></ul>
+        </div>
+      </div>
+      <section id="live-limiter" class="panel history" data-pages="security">
+        <h3>Live token utilization</h3>
+        <p>Redis bucket snapshot for this client. Refreshing the panel does not spend tokens. Counts use gateway telemetry from the last 60 seconds and can lag. Throttled rejections are a subset of bucket rejections.</p>
+        <p id="live-note" class="muted" role="status">Waiting for a live snapshot.</p>
+        <dl class="status-grid live-grid">
+          <div><dt>Policy now</dt><dd id="live-policy">—</dd></div>
+          <div><dt>Capacity</dt><dd id="live-capacity">—</dd></div>
+          <div><dt>Available tokens</dt><dd id="live-available">—</dd></div>
+          <div><dt>Tokens per admitted request</dt><dd id="live-token_cost">—</dd></div>
+          <div><dt>Refill per second</dt><dd id="live-refill">—</dd></div>
+          <div><dt>Accepted</dt><dd id="live-accepted">—</dd></div>
+          <div><dt>Rejected</dt><dd id="live-rejected">—</dd></div>
+          <div><dt>Bucket rejected</dt><dd id="live-limited">—</dd></div>
+          <div><dt>Throttled rejections</dt><dd id="live-throttled">—</dd></div>
+          <div><dt>Policy blocked</dt><dd id="live-blocked">—</dd></div>
+        </dl>
+        <p class="muted">Token balance is request capacity. Behavioural risk is scored separately by the worker.</p>
+      </section>
+      <div class="panel history">
+        <h3>Request history</h3>
+        <p class="muted">Latest 30 requests in this tab. History follows you between pages.</p><button id="export-history" type="button" class="secondary">Export browser history</button>
+        <ol id="history"></ol>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">Daymark Supply <span>Fictional storefront</span></footer>
+</body>
+</html>

@@ -1,0 +1,3 @@
+2026-12-05 16:44:42,317 worker INFO policy key:a374c7284bdc6569: NORMAL -> MONITORED (score 28.9 >= 25 (enter MONITORED))
+2026-12-05 16:44:44,667 worker INFO policy key:a374c7284bdc6569: MONITORED -> THROTTLED (score 53.7 >= 50 (enter THROTTLED))
+2026-12-05 16:44:56,702 worker INFO policy key:a374c7284bdc6569: THROTTLED -> BLOCKED (score 75.0 >= 75 (enter BLOCKED))

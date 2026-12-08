@@ -55,25 +55,21 @@ Per evaluation cycle a client moves down at most one level.
 
 ## How the gateway gets and applies policy
 
-```
-worker ──HSET──► policy:enforced  "BLOCKED:0:1761400000123"    (only non-NORMAL clients)
-                      │  copied every POLICY_REFRESH_S (1 s) by a background task
-                      ▼
-gateway local dict ──get(client)──► O(1) lookup in the request path (no Redis call)
-```
+The worker persists the latest evaluation, current enforcement and associated history in one
+Redis script. The script ignores equal or older evaluation windows. It timestamps enforcement
+using Redis time. Each gateway reads that authoritative policy inside the same script that
+refills and spends a token. A block returns immediately from the script before touching the
+bucket. A throttle reduces both capacity and refill. A monitored identity uses the normal limits.
 
-* The request path only reads a dictionary. Policy refresh runs in a separate task and swaps
-  in the new table with one assignment, so updates never block requests.
-* A new policy reaches the gateway within ~`POLICY_REFRESH_S` seconds (default 1 s).
-* **BLOCKED:** immediate `429`, no Redis call at all.
-* **THROTTLED:** the normal Lua token bucket is called with multiplier 0.25. The Lua script
-  caps stored tokens at the new, smaller capacity, so the change takes effect on the next
-  request and recovery is smooth when the multiplier rises again.
-* **Worker down or Redis unreachable (fail toward the plain token bucket):**
-  entries older than `POLICY_MAX_AGE_S` (120 s) are ignored because the worker refreshes them
-  on every evaluation; if the table cannot be fetched for that long the whole cache is
-  ignored. Within that time the last known policy keeps being enforced.
-  Entries are refreshed on every worker evaluation, and the gateway's one-second heartbeat events keep the worker evaluating even when there is no traffic, so a quiet system does not make live entries stale. If the gateway/telemetry path stops, nothing advances and nothing is released (by design).
+A BLOCKED response has HTTP 429, `X-Policy-State: BLOCKED`, and
+`X-RateLimit-Outcome: blocked`. Bucket exhaustion has HTTP 429 and
+`X-RateLimit-Outcome: limited`, which also applies to a NORMAL or MONITORED client that empties
+its bucket. The worker can enter a higher state without going through each intermediate state.
+Recovery moves down one level at a time after the exit threshold and dwell rules are satisfied.
+
+The `POLICY_MAX_AGE_S` freshness limit still applies. During a Redis connection failure the
+gateway checks its recent fallback snapshot for a known block. For other clients the configured
+fail-open/fail-closed behavior applies. The two-gateway Compose override defaults to fail-closed.
 
 ## Redis keys
 
@@ -94,7 +90,7 @@ After a worker restart, enforcement is restored from `policy:enforced` / `policy
 | `POLICY_HYSTERESIS` | 5 | must be smaller than the gap between thresholds |
 | `POLICY_DWELL_MONITORED_S` / `_THROTTLED_S` / `_BLOCKED_S` | 10 / 30 / 60 | minimum time before leaving |
 | `POLICY_THROTTLE_MULTIPLIER` | 0.25 | THROTTLED share of capacity and refill rate |
-| `POLICY_REFRESH_S` | 1 | gateway policy refresh interval |
+| `POLICY_REFRESH_S` | 1 | Redis-outage fallback snapshot interval |
 | `POLICY_MAX_AGE_S` | 120 | policy older than this is ignored |
 
 Invalid combinations (for example hysteresis wider than a threshold gap) stop startup.
@@ -106,6 +102,6 @@ Invalid combinations (for example hysteresis wider than a threshold gap) stop st
   to THROTTLED after the dwell time and be re-escalated if its behaviour still warrants it.
 * **Single-endpoint clients** carry +25 from C, which alone puts them at the MONITORED boundary.
 * **Shared identities (NAT)** share one state; see `docs/TELEMETRY.md`.
-* **One level per cycle.** After a long backlog the worker catches up one step per batch.
+* **Ordered evaluations.** The worker applies decisions to newly closed evaluations in order for each client. Idle windows can be coalesced.
 * **Thresholds are unvalidated defaults.** Calibrating them against the evaluation scenarios
   is Phase III work.

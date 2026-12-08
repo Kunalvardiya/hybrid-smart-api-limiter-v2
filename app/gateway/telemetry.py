@@ -40,15 +40,18 @@ def normalize_endpoint(path: str) -> str:
         if _NUMERIC.match(seg) or _UUID.match(seg) or _LONG_HEX.match(seg):
             seg = "{id}"
         segments.append(seg[:64])
+    if len(segments) == 5 and segments[:3] == ["", "api", "store"] and segments[3] in {"products", "profiles"}:
+        segments[4] = "{id}"
     return ("/".join(segments) or "/")[:200]
 
 
 def build_event(*, client: str, method: str, path: str, ts_ms: int, status: int,
-                up_status: int, outcome: str, latency_ms: int) -> dict:
+                up_status: int, outcome: str, latency_ms: int, gateway: str = "gateway") -> dict:
     """The only fields we ever record. No headers, bodies, query strings or raw keys."""
     return {
         "v": SCHEMA_VERSION,
         "type": "req",
+        "gateway": gateway,
         "client": client,            # "key:<hash>" or "ip:<addr>", never a raw API key
         "ts": ts_ms,                 # gateway wall-clock ms when the request arrived
         "win": ts_ms // 1000,        # one-second measurement window id
@@ -162,14 +165,18 @@ class TelemetryPublisher:
         if self._gap_lost:
             gap = {"v": SCHEMA_VERSION, "type": "gap", "ts": int(time.time() * 1000),
                    "lost": self._gap_lost, "from_ts": self._gap_from, "to_ts": self._gap_to}
-        async with self._client.pipeline(transaction=False) as pipe:
+        self._gap_lost, self._gap_from, self._gap_to = 0, None, None
+        try:
+            async with self._client.pipeline(transaction=False) as pipe:
+                if gap:
+                    pipe.xadd(self._stream, gap, maxlen=self._maxlen, approximate=True)
+                for event in batch:
+                    pipe.xadd(self._stream, event, maxlen=self._maxlen, approximate=True)
+                await pipe.execute()
+        except Exception:
             if gap:
-                pipe.xadd(self._stream, gap, maxlen=self._maxlen, approximate=True)
-            for event in batch:
-                pipe.xadd(self._stream, event, maxlen=self._maxlen, approximate=True)
-            await pipe.execute()
+                self._note_loss(gap["lost"], gap["from_ts"])
+                self.lost -= gap["lost"]  # previously counted
+                self._gap_to = max(self._gap_to, gap["to_ts"])
+            raise
         self.published += sum(1 for e in batch if e.get("type") == "req")
-        if gap:   # reported; keep anything lost while the write was in flight
-            self._gap_lost -= gap["lost"]
-            if self._gap_lost == 0:
-                self._gap_from = self._gap_to = None

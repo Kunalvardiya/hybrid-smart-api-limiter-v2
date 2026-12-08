@@ -15,4 +15,4 @@ RUN useradd --system --no-create-home appuser
 USER appuser
 
 # Overridden per service in docker-compose.yml
-CMD ["uvicorn", "app.gateway.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.gateway.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers", "--no-access-log"]

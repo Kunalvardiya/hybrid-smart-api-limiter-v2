@@ -45,6 +45,7 @@ async def main() -> None:
 
     def make_redis(*_):
         return fakeredis.FakeAsyncRedis(server=shared, decode_responses=True)
+    backend_app.state.checkout_redis = make_redis()
     gateway_main.create_redis = make_redis
     gateway_main.create_http_client = lambda _s: httpx.AsyncClient(
         transport=httpx.ASGITransport(app=backend_app), base_url="http://backend")
@@ -60,7 +61,8 @@ async def main() -> None:
                 await asyncio.sleep(0.2)
     worker_task = asyncio.create_task(run_worker())
 
-    config = uvicorn.Config(gateway_main.app, host="127.0.0.1", port=GATEWAY_PORT, log_level="warning")
+    config = uvicorn.Config(gateway_main.app, host="127.0.0.1", port=GATEWAY_PORT,
+                            log_level="warning", proxy_headers=False)
     print(f"gateway   http://127.0.0.1:{GATEWAY_PORT}   (backend mounted in-process)\n"
           f"redis     redis://127.0.0.1:{REDIS_PORT}/0   (fakeredis stand-in, no password)\n"
           f"dashboard http://127.0.0.1:{GATEWAY_PORT}/dashboard   token: {os.environ['ADMIN_TOKEN']}\n"
@@ -70,6 +72,7 @@ async def main() -> None:
     finally:
         worker.stop()
         worker_task.cancel()
+        await backend_app.state.checkout_redis.aclose()
         tcp.shutdown()
 
 

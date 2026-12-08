@@ -131,3 +131,26 @@ def test_invalid_configuration_rejected():
         TokenBucket(fakeredis.FakeAsyncRedis(), capacity=0, refill_per_sec=1)
     with pytest.raises(ValueError):
         TokenBucket(fakeredis.FakeAsyncRedis(), capacity=1, refill_per_sec=0)
+
+
+async def test_backward_clock_does_not_credit_the_same_elapsed_time_twice(client):
+    bucket = TokenBucket(client, capacity=1, refill_per_sec=1)
+    assert (await bucket.consume("test-rollback", now_ms=2000)).allowed
+    assert not (await bucket.consume("test-rollback", now_ms=1000)).allowed
+    assert not (await bucket.consume("test-rollback", now_ms=2000)).allowed
+    assert (await bucket.consume("test-rollback", now_ms=3000)).allowed
+
+
+async def test_snapshot_reports_refill_without_writing(client, monkeypatch):
+    bucket = TokenBucket(client, capacity=2, refill_per_sec=1)
+    await bucket.consume("test-snapshot", now_ms=1000)
+    before = await client.hgetall("bucket:test-snapshot")
+    # Simulate the Redis clock within the shared Lua evaluator.
+    original = bucket._evaluate
+
+    async def at_two_seconds(client_id, cost, now_ms, multiplier, *, peek=False):
+        return await original(client_id, cost, 2000, multiplier, peek=peek)
+
+    monkeypatch.setattr(bucket, "_evaluate", at_two_seconds)
+    assert (await bucket.snapshot("test-snapshot")).remaining == 2
+    assert await client.hgetall("bucket:test-snapshot") == before

@@ -1,0 +1,10 @@
+flowchart LR
+    J[Judge browser 8082] --> N[Nginx]
+    O[Operator browser 8083] --> N
+    N --> A[FastAPI gateway A]
+    N --> B[FastAPI gateway B]
+    A <--> R[(Redis 7)]
+    B <--> R
+    A --> P[Protected FastAPI backend]
+    B --> P
+    R <--> W[Behaviour worker]

@@ -262,3 +262,59 @@ def test_dashboard_works_without_a_token_configured_but_data_does_not(monkeypatc
     with make_client(monkeypatch, fakeredis.FakeServer(), token="") as c:
         assert c.get("/dashboard").status_code == 200
         assert c.get("/admin/overview").status_code == 503
+
+
+def test_dashboard_overview_reports_replica_heartbeats_and_storefront_counts(monkeypatch):
+    server = fakeredis.FakeServer()
+    monkeypatch.setenv("GATEWAY_ID", "gateway-a")
+    monkeypatch.setenv("GATEWAY_PEERS", "gateway-a gateway-b")
+    with make_client(monkeypatch, server) as c:
+        r = sync(server)
+        r.set("gateway:health:gateway-b", '{"status":"ok","backend":"ok","telemetry":{}}', ex=8)
+        assert c.get("/api/store/status").status_code == 200
+        assert wait_for(lambda: r.xlen(TELEMETRY_STREAM) > 0)
+        response = c.get("/admin/overview", headers=H)
+        assert response.status_code == 200
+        overview = response.json()
+        assert overview["health"]["gateways"]["gateway-b"]["backend"] == "ok"
+        assert overview["window"]["status_counts"] == {"200": 1}
+        assert overview["window"]["by_gateway"] == {"gateway-a": {"allowed": 1}}
+
+
+def test_dashboard_can_filter_on_a_storefront_client_identity(monkeypatch):
+    server = fakeredis.FakeServer()
+    with make_client(monkeypatch, server) as c:
+        r = sync(server)
+        first, second = cid("first"), cid("second")
+        for client in (first, second):
+            r.hset(f"policy:{client}", mapping={"state": "MONITORED", "state_reason": "test reason"})
+            r.xadd(POLICY_EVENTS_STREAM, {"client": client, "from": "NORMAL", "to": "MONITORED"})
+        r.hset(ENFORCED_HASH, second, format_enforced(State.MONITORED, 1, int(time.time() * 1000) - 180_000))
+        rows = c.get("/admin/clients", params={"client": second}, headers=H).json()["clients"]
+        events = c.get("/admin/events", params={"client": second}, headers=H).json()["events"]
+        assert [(row["client"], row["state_reason"]) for row in rows] == [(second, "test reason")]
+        assert (rows[0]["state"], rows[0]["enforced_state"]) == ("MONITORED", "NORMAL")
+        assert [row["client"] for row in events] == [second]
+        assert c.get("/admin/clients", params={"client": "enforced"}, headers=H).status_code == 422
+
+
+def test_audit_distinguishes_backend_receipt_from_policy_block(monkeypatch):
+    server = fakeredis.FakeServer()
+    identity = cid("blocked-audit")
+    r = sync(server)
+    r.hset(ENFORCED_HASH, identity, format_enforced(State.BLOCKED, 0, int(time.time() * 1000)))
+    with make_client(monkeypatch, server) as c:
+        assert c.get("/admin/audit").status_code == 401
+        healthy = c.get("/api/store/status", headers={"X-API-Key": "healthy-audit"})
+        blocked = c.get("/api/store/status", headers={"X-API-Key": "blocked-audit"})
+        assert healthy.headers["X-RateLimit-Refill"] == "0.001"
+        assert healthy.headers["X-Backend-Receipt"]
+        assert blocked.status_code == 429 and blocked.headers["X-Upstream-Status"] == "0"
+        assert "X-Backend-Receipt" not in blocked.headers
+        assert wait_for(lambda: r.xlen(TELEMETRY_STREAM) == 2)
+        audit = c.get("/admin/audit", params={"client": identity, "state": "BLOCKED"}, headers=H).json()
+        assert audit["backend_process_total"] == int(healthy.headers["X-Backend-Receipt"])
+        assert audit["request_count"] == 1
+        assert audit["redis_enforcement_record"].startswith("BLOCKED:")
+        row = audit["requests"][0]
+        assert row["policy"] == "BLOCKED" and row["up_status"] == "0" and not row["backend_receipt"]

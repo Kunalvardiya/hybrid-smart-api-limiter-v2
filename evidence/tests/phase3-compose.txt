@@ -1,0 +1,7 @@
+SERVICE     <no value>   PORTS
+backend                  
+gateway     healthy      
+gateway-b   healthy      
+proxy                    127.0.0.1:18862->8000/tcp, 127.0.0.1:18863->8001/tcp
+redis       healthy      6379/tcp
+worker                   
